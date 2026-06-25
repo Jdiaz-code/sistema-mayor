@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>Sistema Mayor</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:'DM Sans','Segoe UI',sans-serif;}
+    body{background:#F9F9F9;min-height:100vh;}
+    @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+    @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+    .spin{animation:spin 0.8s linear infinite;display:inline-block;}
+    .fadein{animation:fadeIn 0.3s ease;}
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script>
+const {useState,useEffect,useRef,createElement:h} = React;
+
+const CASILLERO = {
+  "00":"arpón","01":"rata","02":"rana","03":"remo","04":"roca","05":"rulo","06":"rosa","07":"rifa","08":"reja","09":"ropa",
+  "10":"toro","11":"dado","12":"duna","13":"dama","14":"taco","15":"tela","16":"taza","17":"tufo","18":"techo","19":"tubo",
+  "20":"noria","21":"nido","22":"niño","23":"nemo","24":"nuca","25":"nilo","26":"nuez","27":"nafe","28":"nicho","29":"nube",
+  "30":"mar","31":"moto","32":"mono","33":"mamá","34":"moca","35":"miel","36":"mesa","37":"mafia","38":"mecha","39":"mapa",
+  "40":"cura","41":"cohete","42":"cono","43":"cama","44":"coco","45":"cola","46":"casa","47":"café","48":"coche","49":"copa",
+  "50":"loro","51":"lata","52":"lona","53":"lima","54":"loco","55":"lupa","56":"lazo","57":"lija","58":"lago","59":"lobo",
+  "60":"suero","61":"seta","62":"sauna","63":"zumo","64":"saco","65":"sol","66":"seso","67":"sofá","68":"soga","69":"sapo",
+  "70":"faro","71":"foto","72":"faba","73":"fama","74":"foca","75":"fila","76":"fosa","77":"fofo","78":"ficha","79":"fobia",
+  "80":"chorro","81":"gata","82":"genio","83":"goma","84":"cheque","85":"jaula","86":"choza","87":"gafa","88":"chucho","89":"chapa",
+  "90":"barra","91":"bota","92":"vino","93":"puma","94":"vaca","95":"vela","96":"vaso","97":"paja","98":"bicho","99":"papa"
+};
+
+const CONSONANTES = {"0":"R","1":"T/D","2":"N/Ñ","3":"M","4":"C/K/Q","5":"L","6":"S/Z","7":"F","8":"CH/G/J","9":"B/V/P"};
+const COLORS = [
+  {bg:"#CDE8FF",border:"#7BBFEE",text:"#1A5F8A"},
+  {bg:"#D4F4E2",border:"#7BCCA0",text:"#1A6640"},
+  {bg:"#EDE0FF",border:"#B89EE8",text:"#5B3A9E"}
+];
+const REF_IMAGE_URL = "https://i.imgur.com/9zB69qH.png";
+const DEMO_PROMPT = "Create a flat 2D vector educational infographic on white background. Style: cartoon objects with dark outlines, flat pastel colors, no shadows, no gradients. TOP PANEL: three gray boxes with arrows. Box1: 98 BICHO. Box2: 75 FILA. Box3: 65 SOL. BOTTOM PANEL: beetle (BICHO) pushing stick figures (FILA) toward smiling sun (SOL). Labels: BICHO(98), FILA(75), SOL(65).";
+
+function getCons(pair){return CONSONANTES[pair[0]]+" · "+CONSONANTES[pair[1]];}
+
+function App(){
+  const [digits,setDigits]=useState(["","","","","",""]);
+  const [refB64,setRefB64]=useState(null);
+  const [promptText,setPromptText]=useState("");
+  const [genLoading,setGenLoading]=useState(false);
+  const [imageReady,setImageReady]=useState(false);
+  const [copied,setCopied]=useState(false);
+  const inputRefs=[useRef(),useRef(),useRef(),useRef(),useRef(),useRef()];
+
+  useEffect(()=>{
+    fetch(REF_IMAGE_URL).then(r=>r.blob()).then(blob=>new Promise(res=>{
+      const rd=new FileReader();rd.onload=e=>res(e.target.result.split(",")[1]);rd.readAsDataURL(blob);
+    })).then(b64=>setRefB64(b64)).catch(()=>{});
+  },[]);
+
+  // Foco automático en móvil al tocar cualquier cajita
+  const focusFirst=()=>{ const idx=digits.findIndex(d=>d===""); if(idx>=0) inputRefs[idx].current?.focus(); };
+
+  const bloques=[digits[0]+digits[1],digits[2]+digits[3],digits[4]+digits[5]];
+  const allComplete=bloques.every(b=>b.length===2&&CASILLERO[b]);
+
+  const handleDigit=(idx,val)=>{
+    const v=val.replace(/\D/g,"").slice(-1);
+    const nd=[...digits];nd[idx]=v;setDigits(nd);
+    if(v&&idx<5)setTimeout(()=>inputRefs[idx+1].current?.focus(),30);
+    if(nd.join("").length<6){setImageReady(false);setPromptText("");}
+  };
+
+  const handleKeyDown=(idx,e)=>{
+    if(e.key==="Backspace"&&!digits[idx]&&idx>0){
+      const nd=[...digits];nd[idx-1]="";setDigits(nd);
+      setTimeout(()=>inputRefs[idx-1].current?.focus(),10);
+      setImageReady(false);setPromptText("");
+    }
+  };
+
+  const handleGenerar=async()=>{
+    if(!allComplete)return;
+    setGenLoading(true);setImageReady(false);setPromptText("");
+    const palabras=bloques.map(b=>CASILLERO[b]);
+    const [p1,p2,p3]=palabras;const [b1,b2,b3]=bloques;
+    const sys="Eres experto en el Sistema Mayor mnemónico. REGLA ABSOLUTA: usa las tres palabras EXACTAMENTE como se dan. Responde SOLO JSON sin markdown: {\"accion\":\"...\",\"narracion\":\"...\",\"prompt_en\":\"...\"}";
+    const content=[
+      ...(refB64?[{type:"image",source:{type:"base64",media_type:"image/png",data:refB64}}]:[]),
+      {type:"text",text:"Bloques: "+b1+"="+p1+" | "+b2+"="+p2+" | "+b3+"="+p3}
+    ];
+    try{
+      const res=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,system:sys,messages:[{role:"user",content}]})});
+      const data=await res.json();
+      const txt=data.content?.find(c=>c.type==="text")?.text||"";
+      const parsed=JSON.parse(txt.replace(/```json|```/g,"").trim());
+      setPromptText(parsed.prompt_en||DEMO_PROMPT);
+      setImageReady(true);
+    }catch{setPromptText(DEMO_PROMPT);setImageReady(true);}
+    setGenLoading(false);
+  };
+
+  const handleCopy=()=>{
+    if(!promptText)return;
+    try{
+      const ta=document.createElement("textarea");
+      ta.value=promptText;ta.style.position="fixed";ta.style.opacity="0";
+      document.body.appendChild(ta);ta.focus();ta.select();
+      document.execCommand("copy");document.body.removeChild(ta);
+      setCopied(true);setTimeout(()=>setCopied(false),2500);
+    }catch{
+      navigator.clipboard.writeText(promptText).then(()=>{setCopied(true);setTimeout(()=>setCopied(false),2500);});
+    }
+  };
+
+  const card={background:"#fff",border:"1px solid #EBEBEB",borderRadius:20,padding:"20px",boxShadow:"0 2px 16px rgba(0,0,0,0.06)"};
+
+  return h("div",{style:{background:"#F9F9F9",minHeight:"100vh",paddingBottom:48}},
+
+    // Header
+    h("div",{style:{background:"#fff",padding:"52px 20px 16px",borderBottom:"1px solid #EBEBEB"}},
+      h("div",{style:{display:"flex",alignItems:"center",gap:12}},
+        h("div",{style:{width:40,height:40,background:"#D4F4E2",borderRadius:12,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,boxShadow:"0 3px 0 #7BCCA0"}},
+          "🧠"),
+        h("div",null,
+          h("div",{style:{fontSize:18,fontWeight:700,color:"#1A1A1A"}},"Sistema Mayor"),
+          h("div",{style:{fontSize:12,color:"#999",marginTop:1}},"Generador mnemónico")),
+        refB64&&h("div",{style:{marginLeft:"auto",fontSize:11,fontWeight:600,color:"#00704A",background:"#D4F4E2",borderRadius:20,padding:"4px 10px"}},"✓ listo")
+      )
+    ),
+
+    // Inputs
+    h("div",{style:{padding:"24px 16px 0"},onClick:focusFirst},
+      h("div",{style:{fontSize:11,fontWeight:600,color:"#999",textTransform:"uppercase",letterSpacing:1.2,marginBottom:16,textAlign:"center"}},"Número de 6 cifras"),
+      h("div",{style:{display:"flex",gap:8}},
+        [0,1,2].map(i=>{
+          const pair=digits[i*2]+digits[i*2+1];
+          const complete=pair.length===2&&CASILLERO[pair];
+          const c=COLORS[i];
+          return h("div",{key:i,style:{flex:1,display:"flex",flexDirection:"column",gap:8}},
+            h("div",{
+              style:{
+                width:"100%",aspectRatio:"1",
+                background:complete?c.bg:"#fff",
+                border:"1.5px solid "+(complete?c.border:"#E5E5E5"),
+                borderRadius:18,
+                boxShadow:complete
+                  ?"0 6px 0 "+c.border+", 0 8px 16px rgba(0,0,0,0.13), inset 0 1px 2px rgba(255,255,255,0.7)"
+                  :"0 4px 0 #D5D5D5, 0 6px 12px rgba(0,0,0,0.08), inset 0 1px 2px rgba(255,255,255,0.9)",
+                display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",
+                transition:"all 0.2s",cursor:"text"
+              }
+            },
+              h("div",{style:{display:"flex",gap:2,alignItems:"center"}},
+                [i*2,i*2+1].map(idx=>
+                  h("input",{
+                    key:idx,ref:inputRefs[idx],
+                    type:"text",inputMode:"numeric",maxLength:1,
+                    value:digits[idx],
+                    onChange:e=>handleDigit(idx,e.target.value),
+                    onKeyDown:e=>handleKeyDown(idx,e),
+                    style:{
+                      width:32,height:40,background:"transparent",border:"none",
+                      borderBottom:digits[idx]?"none":"1.5px solid "+(complete?c.border:"#DEDEDE"),
+                      color:complete?c.text:"#1A1A1A",
+                      fontSize:28,fontWeight:700,textAlign:"center",outline:"none",
+                      caretColor:c.border
+                    }
+                  })
+                )
+              ),
+              complete&&h("div",{style:{fontSize:10,fontWeight:600,color:c.text,letterSpacing:0.3,marginTop:4}},getCons(pair))
+            ),
+            h("div",{style:{
+              background:complete?"#fff":"transparent",
+              border:complete?"1.5px solid "+c.border:"1.5px solid transparent",
+              borderRadius:12,padding:complete?"8px 4px":"0",
+              textAlign:"center",transition:"all 0.2s",minHeight:48,
+              boxShadow:complete?"0 4px 0 "+c.border+", 0 6px 10px rgba(0,0,0,0.1)":"none"
+            }},
+              complete&&h("div",null,
+                h("div",{style:{fontSize:20,fontWeight:700,color:c.text,lineHeight:1}},pair),
+                h("div",{style:{fontSize:11,fontWeight:600,color:"#1A1A1A",marginTop:3,textTransform:"uppercase",letterSpacing:0.5}},CASILLERO[pair])
+              )
+            )
+          );
+        })
+      ),
+
+      // Resumen
+      allComplete&&h("div",{className:"fadein",style:{display:"flex",alignItems:"center",gap:4,marginTop:16,background:"#fff",border:"1px solid #EBEBEB",borderRadius:14,padding:"10px 14px",boxShadow:"0 2px 8px rgba(0,0,0,0.06)"}},
+        bloques.map((b,i)=>[
+          h("div",{key:"b"+i,style:{flex:1,textAlign:"center"}},
+            h("span",{style:{fontSize:13,fontWeight:700,color:COLORS[i].text}},b+" "),
+            h("span",{style:{fontSize:12,fontWeight:500,color:"#444",textTransform:"uppercase"}},CASILLERO[b])
+          ),
+          i<2&&h("div",{key:"a"+i,style:{
+            fontSize:13,fontWeight:800,color:"#888",
+            width:26,height:26,background:"#fff",
+            border:"1.5px solid #E0E0E0",borderRadius:"50%",
+            display:"flex",alignItems:"center",justifyContent:"center",
+            boxShadow:"0 3px 0 #C8C8C8, inset 0 1px 2px rgba(255,255,255,0.9)",
+            flexShrink:0
+          }},"→")
+        ])
+      )
+    ),
+
+    // Botón crear
+    h("div",{style:{padding:"20px 16px 0"}},
+      h("button",{
+        onClick:handleGenerar,
+        disabled:!allComplete||genLoading,
+        style:{
+          width:"100%",padding:"17px",fontSize:15,fontWeight:600,
+          background:allComplete&&!genLoading?"#00704A":"#EBEBEB",
+          color:allComplete&&!genLoading?"#fff":"#AAAAAA",
+          border:"none",borderRadius:50,
+          cursor:allComplete&&!genLoading?"pointer":"not-allowed",
+          boxShadow:allComplete&&!genLoading?"0 4px 16px rgba(0,112,74,0.3)":"none",
+          display:"flex",alignItems:"center",justifyContent:"center",gap:8,
+          transition:"all 0.2s"
+        }
+      },
+        genLoading
+          ?[h("span",{key:"s",className:"spin"},"⚙️")," Generando..."]
+          :"✨ Crear escena"
+      )
+    ),
+
+    // Resultado
+    (genLoading||imageReady)&&allComplete&&h("div",{className:"fadein",style:{padding:"16px 16px 0"}},
+      h("div",{style:{...card,display:"flex",flexDirection:"column",alignItems:"center",gap:14}},
+        genLoading&&!imageReady
+          ?[
+            h("div",{key:"sp",style:{width:48,height:48,border:"4px solid #EBEBEB",borderTop:"4px solid #00704A",borderRadius:"50%",animation:"spin 0.8s linear infinite"}}),
+            h("div",{key:"tx",style:{fontSize:13,fontWeight:500,color:"#999"}},"Creando tu escena...")
+          ]
+          :[
+            h("div",{key:"img",style:{background:"#F9F9F9",borderRadius:14,padding:"28px 20px",border:"1.5px dashed #DEDEDE",width:"100%",display:"flex",flexDirection:"column",alignItems:"center",gap:10}},
+              h("span",{style:{fontSize:36}},"🖼️"),
+              h("div",{style:{fontSize:13,fontWeight:500,color:"#999"}},"Aquí aparecerá tu imagen"),
+              h("div",{style:{fontSize:11,color:"#BBB",textAlign:"center",marginTop:4}},"Conecta una API de imágenes\npara ver el resultado")
+            ),
+            h("button",{
+              key:"cp",
+              onClick:handleCopy,
+              style:{
+                background:copied?"#D4F4E2":"#fff",
+                border:"1.5px solid "+(copied?"#7BCCA0":"#DEDEDE"),
+                borderRadius:50,color:copied?"#00704A":"#666",
+                fontSize:13,fontWeight:600,padding:"10px 20px",cursor:"pointer",
+                display:"flex",alignItems:"center",gap:6,
+                boxShadow:copied?"none":"0 1px 4px rgba(0,0,0,0.08)",
+                transition:"all 0.15s"
+              }
+            }, copied?"✅ Prompt copiado":"📋 Copiar prompt")
+          ]
+      )
+    )
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(h(App));
+</script>
+</body>
+</html>
